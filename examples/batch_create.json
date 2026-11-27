@@ -1,0 +1,9 @@
+{
+  "pressures": [
+    50,
+    100,
+    150
+  ],
+  "temp_lag_seconds": 2.0,
+  "max_interp_gap_seconds": 5.0
+}

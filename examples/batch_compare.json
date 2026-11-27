@@ -1,0 +1,7 @@
+{
+  "baseline_pressure": 50,
+  "comparison_pressures": [
+    100,
+    150
+  ]
+}

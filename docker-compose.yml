@@ -1,10 +1,15 @@
 services:
   ctd-recheck:
     build: .
-    image: ctd-recheck:1.0.0
+    image: ctd-recheck:1.1.0
     container_name: ctd-recheck
     ports:
       - "8000:8000"
+    environment:
+      # 批次 SQLite 数据库路径(容器内 /data 为持久卷)
+      CTD_DB_PATH: /data/ctd.db
+    volumes:
+      - ctd-data:/data
     restart: unless-stopped
     healthcheck:
       test:
@@ -16,3 +21,6 @@ services:
       timeout: 3s
       retries: 3
       start_period: 5s
+
+volumes:
+  ctd-data:

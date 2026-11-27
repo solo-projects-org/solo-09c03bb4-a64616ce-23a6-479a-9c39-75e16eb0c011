@@ -3,3 +3,7 @@ __pycache__/
 .pytest_cache/
 *.egg-info/
 .venv/
+ctd.db*
+*.db
+*.db-wal
+*.db-shm

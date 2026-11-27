@@ -127,3 +127,130 @@ class RecheckResponse(BaseModel):
     max_interp_gap_seconds: float
     result_count: int
     results: List[PressureResult]
+
+
+# ---------- 批次: 建批 ----------
+
+class BatchCreateRequest(BaseModel):
+    """建批: 待核压力、温度滞后、最大插值间隔在建批时固定。"""
+
+    pressures: List[FiniteFloat] = Field(
+        ..., min_length=1, description="待核压力列表(dbar), 重复值只保留一个"
+    )
+    temp_lag_seconds: FiniteFloat = Field(
+        ..., ge=0, description="温度滞后秒数: 在经过时刻上累加后查温度"
+    )
+    max_interp_gap_seconds: FiniteFloat = Field(
+        ..., gt=0, description="允许的最大温度插值间隔(秒), 超过则不取值"
+    )
+
+    model_config = {
+        "json_schema_extra": {
+            "examples": [
+                {
+                    "pressures": [50, 100, 150],
+                    "temp_lag_seconds": 2.0,
+                    "max_interp_gap_seconds": 5.0,
+                }
+            ]
+        }
+    }
+
+
+class BatchResponse(BaseModel):
+    batch_id: str
+    pressures: List[float] = Field(..., description="建批时固定的待核压力(dbar)")
+    temp_lag_seconds: float = Field(..., description="建批时固定的温度滞后秒数")
+    max_interp_gap_seconds: float = Field(
+        ..., description="建批时固定的最大温度插值间隔(秒)"
+    )
+    created_at: str
+    job_count: int = Field(..., description="已入账作业数")
+
+
+# ---------- 批次: 提交作业修订 ----------
+
+class JobSubmitRequest(BaseModel):
+    """按作业号和修订号提交下放/回收记录, 沿用原核对规则。"""
+
+    job_id: str = Field(..., min_length=1, max_length=128, description="作业号")
+    revision: int = Field(
+        ..., ge=1, description="修订号: 同一作业只接受更高修订, 整次替换旧版"
+    )
+    downcast: Segment = Field(..., description="下放段记录")
+    upcast: Segment = Field(..., description="回收段记录")
+
+
+class JobSubmitResponse(BaseModel):
+    batch_id: str
+    job_id: str
+    revision: int
+    accepted: bool = Field(
+        ..., description="true=已入账; false=同版重送或低版迟到, 现行数据未变"
+    )
+    current_revision: int = Field(..., description="入账后该作业的现行修订号")
+    results: Optional[List[PressureResult]] = Field(
+        None, description="本次核对结果(仅 accepted=true 时给出)"
+    )
+
+
+# ---------- 批次: 基准档对比查询 ----------
+
+class CompareRequest(BaseModel):
+    baseline_pressure: FiniteFloat = Field(
+        ..., description="基准档压力(dbar), 须为建批时的待核压力之一"
+    )
+    comparison_pressures: List[FiniteFloat] = Field(
+        ...,
+        min_length=1,
+        description="要对比的压力档(dbar), 须为建批时的待核压力且不含基准档",
+    )
+
+    model_config = {
+        "json_schema_extra": {
+            "examples": [
+                {"baseline_pressure": 50, "comparison_pressures": [100, 150]}
+            ]
+        }
+    }
+
+
+class DeltaVsBaseline(BaseModel):
+    pressure: float = Field(..., description="对比档压力(dbar)")
+    value: float = Field(..., description="该档温差减基准档温差(°C)")
+
+
+class IncludedJob(BaseModel):
+    job_id: str
+    revision: int = Field(..., description="统计时该作业的已入账修订号")
+    delta_vs_baseline: List[DeltaVsBaseline]
+
+
+class ExcludedJob(BaseModel):
+    job_id: str
+    revision: int
+    missing_pressures: List[float] = Field(
+        ..., description="该作业缺结果(无温差)的压力(dbar)"
+    )
+
+
+class PressureMedian(BaseModel):
+    pressure: float = Field(..., description="对比档压力(dbar)")
+    median_delta_vs_baseline: float = Field(
+        ..., description="入选作业中该档温差减基准档温差的中位数(°C)"
+    )
+
+
+class CompareResponse(BaseModel):
+    batch_id: str
+    baseline_pressure: float
+    comparison_pressures: List[float]
+    job_count: int = Field(..., description="批次内已入账作业总数")
+    included_count: int = Field(..., description="入选作业数")
+    included_jobs: List[IncludedJob] = Field(..., description="入选作业及逐档差值")
+    medians: List[PressureMedian] = Field(
+        ..., description="逐对比档中位数; 没有作业入选时为空列表"
+    )
+    excluded_jobs: List[ExcludedJob] = Field(
+        ..., description="未入选作业及其缺结果的压力"
+    )
